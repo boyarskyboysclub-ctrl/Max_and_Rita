@@ -15,6 +15,9 @@ body{
   background:radial-gradient(ellipse at 50% 25%,#403545,#171626 72%);
 }
 main{width:min(100%,calc(max(280px,100dvh - 92px)*2.65))}
+main,.screen,.screen *{
+  -webkit-user-select:none;user-select:none;-webkit-touch-callout:none;
+}
 .top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:5px;min-height:40px}
 .brand{font:bold italic clamp(14px,4vw,23px)/1 Georgia,serif;color:#fce0a2;text-shadow:1px 2px #573343;white-space:nowrap}
 .actions,.menuButtons{display:flex;justify-content:center;flex-wrap:wrap;gap:6px}
@@ -543,7 +546,9 @@ function updateMusic(){
   }
 }
 
+let activeTouch=null;
 function keysClear(){
+  activeTouch=null;
   held=false;
   jumpQueued=false;
 }
@@ -646,16 +651,39 @@ function tap(){
     changeMode('celebrate');
   }
 }
+const acceptsTap=()=>mode==='play'||mode==='finale';
+function suppressGesture(event){
+  if(acceptsTap()&&event.cancelable)event.preventDefault();
+}
+screen.addEventListener('contextmenu',suppressGesture);
+screen.addEventListener('selectstart',suppressGesture);
+screen.addEventListener('touchstart',event=>{
+  if(!acceptsTap())return;
+  suppressGesture(event);
+  if(activeTouch!==null||!event.changedTouches.length)return;
+  activeTouch=event.changedTouches[0].identifier;
+  tap();
+},{passive:false});
+screen.addEventListener('touchmove',suppressGesture,{passive:false});
+function releaseTouch(event){
+  if(activeTouch===null||!Array.from(event.changedTouches).some(touch=>touch.identifier===activeTouch))return;
+  activeTouch=null;
+  held=false;
+}
+screen.addEventListener('touchend',releaseTouch);
+screen.addEventListener('touchcancel',releaseTouch);
 screen.addEventListener('pointerdown',event=>{
-  if(mode==='play'||mode==='finale'){
-    event.preventDefault();
-    if(event.isPrimary===false)return;
-    if(event.pointerId!=null)screen.setPointerCapture(event.pointerId);
-    tap();
-  }
+  if(!acceptsTap()||event.pointerType==='touch'||event.isPrimary===false||event.button>0)return;
+  event.preventDefault();
+  if(event.pointerId!=null)screen.setPointerCapture(event.pointerId);
+  tap();
 });
-screen.addEventListener('pointerup',event=>{if(event.isPrimary!==false)held=false;});
-screen.addEventListener('pointercancel',keysClear);
+function releasePointer(event){
+  if(event.pointerType!=='touch'&&event.isPrimary!==false)held=false;
+}
+screen.addEventListener('pointerup',releasePointer);
+screen.addEventListener('pointercancel',releasePointer);
+screen.addEventListener('lostpointercapture',releasePointer);
 window.addEventListener('keyup',event=>{if(jumps.includes(event.code))held=false;});
 const jumps=['Space','ArrowUp','KeyW'];
 window.addEventListener('keydown',event=>{
